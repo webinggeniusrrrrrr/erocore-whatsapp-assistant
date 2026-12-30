@@ -16,10 +16,17 @@ module.exports = async function handler(req, res) {
   }
 
   const expected = process.env.APP_ACCESS_TOKEN;
-  const supplied = (req.headers.authorization || "").replace(/^Bearer\s+/i, "");
-  if (!expected || !supplied || supplied !== expected) {
-    return res.status(401).json({ error: "Unauthorized" });
-  }
+  const supplied = (req.headers.authorization || "").replace(/^Bearer\\s+/i, "");
+  const parts = supplied.split(".");
+  if (!expected || parts.length !== 3) return res.status(401).json({ error: "Unauthorized" });
+  try {
+    const crypto = require("crypto"), data = parts[0] + "." + parts[1];
+    const signature = crypto.createHmac("sha256", expected).update(data).digest("base64url");
+    const a = Buffer.from(signature), b = Buffer.from(parts[2]);
+    if (a.length !== b.length || !crypto.timingSafeEqual(a,b)) throw new Error("signature");
+    const claims = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
+    if (!claims.exp || claims.exp <= Math.floor(Date.now()/1000) || claims.sub !== "erocore-android-device") throw new Error("expired");
+  } catch (_) { return res.status(401).json({ error: "Session expired or invalid. Pair this device again." }); }
 
   if (!process.env.GROQ_API_KEY) {
     return res.status(503).json({ error: "AI service is not configured yet" });

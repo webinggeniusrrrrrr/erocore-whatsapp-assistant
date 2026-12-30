@@ -22,6 +22,7 @@ public class MainActivity extends Activity {
     @Override public void onCreate(Bundle b) {
         super.onCreate(b);
         prefs = getSharedPreferences("assistant", MODE_PRIVATE);
+        prefs.edit().remove("app_token").apply();
         getWindow().setStatusBarColor(bg); getWindow().setNavigationBarColor(bg);
         root = new LinearLayout(this); root.setOrientation(1); root.setPadding(22,22,22,30); root.setBackgroundColor(bg);
         ScrollView scroll = new ScrollView(this); scroll.addView(root); setContentView(scroll);

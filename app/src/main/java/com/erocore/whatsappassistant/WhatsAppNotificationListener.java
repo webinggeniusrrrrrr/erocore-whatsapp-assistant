@@ -15,7 +15,6 @@ import java.util.Locale;
 
 public class WhatsAppNotificationListener extends NotificationListenerService {
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private String lastKey = "";
     @Override public void onNotificationPosted(StatusBarNotification sbn) {
         if (sbn == null || !"com.whatsapp".equals(sbn.getPackageName())) return;
         SharedPreferences p = getSharedPreferences("assistant", Context.MODE_PRIVATE);
@@ -29,9 +28,14 @@ public class WhatsAppNotificationListener extends NotificationListenerService {
         String sender = titleCs.toString().trim();
         String body = textCs.toString().trim();
         if (sender.isEmpty() || body.isEmpty() || sender.equalsIgnoreCase("WhatsApp")) return;
+        // Avoid replying into group chats: a group notification may represent many people.
+        CharSequence conversationTitle = n.extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE);
+        if (conversationTitle != null && conversationTitle.length() > 0) return;
         String key = sbn.getKey();
-        if (key.equals(lastKey)) return;
-        lastKey = key;
+        String eventId = key + ":" + sbn.getPostTime();
+        String eventPref = "last_event_" + Integer.toHexString(key.hashCode());
+        if (eventId.equals(p.getString(eventPref, ""))) return;
+        p.edit().putString(eventPref, eventId).apply();
         String list = p.getString("contacts","");
         boolean allowed = false;
         for (String item : list.split(",")) if (!item.trim().isEmpty() && item.trim().equalsIgnoreCase(sender)) allowed = true;
@@ -52,6 +56,8 @@ public class WhatsAppNotificationListener extends NotificationListenerService {
         handler.postDelayed(() -> sendReply(finalIntent,finalInputs,message),seconds * 1000L);
     }
     private void sendReply(PendingIntent intent, RemoteInput[] inputs, String message) {
+        // Respect Pause even when a reply was already queued by the delay timer.
+        if (!getSharedPreferences("assistant", Context.MODE_PRIVATE).getBoolean("auto", false)) return;
         try {
             Bundle results = new Bundle();
             for (RemoteInput input : inputs) results.putCharSequence(input.getResultKey(),message);

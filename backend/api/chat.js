@@ -16,7 +16,7 @@ module.exports = async function handler(req, res) {
   }
 
   const expected = process.env.APP_ACCESS_TOKEN;
-  const supplied = (req.headers.authorization || "").replace(/^Bearer\s+/i, "");
+  const supplied = (req.headers.authorization || "").replace(/^Bearer\\s+/i, "");
   if (!expected || !supplied || supplied !== expected) {
     return res.status(401).json({ error: "Unauthorized" });
   }
@@ -54,7 +54,7 @@ module.exports = async function handler(req, res) {
         "Content-Type": "application/json"
       },
       body: JSON.stringify({
-        model: process.env.GROQ_MODEL || "llama-3.3-70b-versatile",
+        model: process.env.GROQ_MODEL || "openai/gpt-oss-120b",
         messages: [{ role: "system", content: SYSTEM_PROMPT }, ...messages],
         temperature: 0.5,
         max_tokens: 180

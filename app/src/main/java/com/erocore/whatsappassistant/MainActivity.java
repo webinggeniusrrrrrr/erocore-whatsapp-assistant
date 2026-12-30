@@ -14,7 +14,7 @@ public class MainActivity extends Activity {
     private SharedPreferences prefs;
     private LinearLayout root;
     private TextView status, count;
-    private EditText contacts, reply, delay, token;
+    private EditText contacts, reply, delay, pairingCode;
     private Switch auto, useAi;
     private CheckBox aiConsent;
     private final int bg = Color.rgb(8,16,29), panel = Color.rgb(18,31,49), green = Color.rgb(16,185,129), white = Color.WHITE, muted = Color.rgb(158,177,196);
@@ -70,10 +70,12 @@ public class MainActivity extends Activity {
         section("Groq AI connection");
         useAi = new Switch(this); useAi.setText("Use AI-generated replies"); useAi.setTextColor(white);
         useAi.setChecked(prefs.getBoolean("use_ai",false)); card(useAi);
-        token = field("APP_ACCESS_TOKEN from your Vercel environment",prefs.getString("app_token",""),1,true); card(token);
+        pairingCode = field("One-time device pairing code", "",1,true); card(pairingCode);
+        card(button("Pair this device", this::pairDevice));
+        root.addView(text("Pair once using the code configured in Vercel. The code is not saved.",12,false,muted));
         aiConsent = new CheckBox(this); aiConsent.setText("I agree that eligible message text may be sent to the Erocore backend and Groq to generate a reply."); aiConsent.setTextColor(white);
         aiConsent.setTextSize(13); aiConsent.setChecked(prefs.getBoolean("ai_consent",false)); card(aiConsent);
-        card(text("AI sends the selected incoming message text to your Vercel backend, then to Groq. Do not use this for sensitive conversations. The token is stored in this app's private settings; it is not perfectly secret on a rooted or compromised phone.",12,false,muted));
+        card(text("AI sends eligible message text to your Vercel backend and Groq. Avoid sensitive conversations. Device sessions are encrypted with Android Keystore and expire after 30 days.",12,false,muted));
         card(button("Test AI (no WhatsApp message will be sent)", this::testAi));
         card(button("Save settings", this::save));
         card(button("Pause assistant", () -> { prefs.edit().putBoolean("auto",false).apply(); auto.setChecked(false); }));
@@ -87,49 +89,49 @@ public class MainActivity extends Activity {
         int seconds; try { seconds = Integer.parseInt(d); } catch(Exception e) { seconds=5; }
         seconds = Math.max(5,Math.min(120,seconds));
         boolean consent = aiConsent.isChecked();
-        boolean ai = useAi.isChecked() && consent && !token.getText().toString().trim().isEmpty();
+        boolean ai = useAi.isChecked() && consent && SecureSessionStore.hasSession(this);
         prefs.edit().putString("contacts",contacts.getText().toString()).putString("reply",reply.getText().toString().trim())
-            .putString("delay",String.valueOf(seconds)).putString("app_token",token.getText().toString().trim())
-            .putBoolean("ai_consent",consent).putBoolean("use_ai",ai).apply();
+            .putString("delay",String.valueOf(seconds)).putBoolean("ai_consent",consent).putBoolean("use_ai",ai).apply();
         delay.setText(String.valueOf(seconds));
         if (useAi.isChecked() && !ai) {
             useAi.setChecked(false);
-            Toast.makeText(this,"To enable AI, add your token and tick the consent box.",Toast.LENGTH_LONG).show();
+            Toast.makeText(this,"To enable AI, pair this device and tick the consent box.",Toast.LENGTH_LONG).show();
         } else Toast.makeText(this,"Settings saved on this device",Toast.LENGTH_SHORT).show();
     }
-    private void testAi() {
-        if (token.getText().toString().trim().isEmpty()) {
-            Toast.makeText(this, "Enter your app access token first.", Toast.LENGTH_LONG).show();
-            return;
-        }
-        if (!aiConsent.isChecked()) {
-            Toast.makeText(this, "Please tick the AI data-sharing consent box first.", Toast.LENGTH_LONG).show();
-            return;
-        }
-        // Store the entered token and consent for the test; automatic replies remain unchanged.
-        prefs.edit().putString("app_token", token.getText().toString().trim()).putBoolean("ai_consent", true).apply();
+    private void pairDevice() {
+        String code = pairingCode.getText().toString().trim();
+        if (code.isEmpty()) { Toast.makeText(this, "Enter the one-time pairing code.", Toast.LENGTH_LONG).show(); return; }
         android.app.ProgressDialog progress = new android.app.ProgressDialog(this);
-        progress.setMessage("Testing AI connection...");
-        progress.setCancelable(false);
-        progress.show();
-        GroqReplyClient.generateReply(this, "Hello, could you please tell me your business opening hours?", new GroqReplyClient.Callback() {
-            @Override public void onSuccess(String generated) {
-                if (isFinishing()) return;
-                progress.dismiss();
-                new android.app.AlertDialog.Builder(MainActivity.this)
-                    .setTitle("AI test successful")
-                    .setMessage("Sample incoming message:\nHello, could you please tell me your business opening hours?\n\nGenerated reply:\n" + generated + "\n\nThis was only a test. Nothing was sent to WhatsApp.")
-                    .setPositiveButton("OK", null)
-                    .show();
+        progress.setMessage("Pairing this device..."); progress.setCancelable(false); progress.show();
+        GroqReplyClient.pairDevice(this, code, new GroqReplyClient.Callback() {
+            @Override public void onSuccess(String result) {
+                if (isFinishing()) return; progress.dismiss(); pairingCode.setText("");
+                Toast.makeText(MainActivity.this, "Device paired. Pairing code was not saved.", Toast.LENGTH_LONG).show();
             }
             @Override public void onError(String reason) {
-                if (isFinishing()) return;
-                progress.dismiss();
-                new android.app.AlertDialog.Builder(MainActivity.this)
-                    .setTitle("AI test failed")
-                    .setMessage("The backend did not return a reply. Check that the token matches the Vercel APP_ACCESS_TOKEN and that the deployment is ready.\n\nError: " + reason)
-                    .setPositiveButton("OK", null)
-                    .show();
+                if (isFinishing()) return; progress.dismiss();
+                new android.app.AlertDialog.Builder(MainActivity.this).setTitle("Pairing failed")
+                    .setMessage("Check Vercel pairing setup. Error: " + reason).setPositiveButton("OK", null).show();
+            }
+        });
+    }
+    private void testAi() {
+        if (!SecureSessionStore.hasSession(this)) { Toast.makeText(this, "Pair this device first.", Toast.LENGTH_LONG).show(); return; }
+        if (!aiConsent.isChecked()) { Toast.makeText(this, "Please tick the AI data-sharing consent box first.", Toast.LENGTH_LONG).show(); return; }
+        prefs.edit().putBoolean("ai_consent", true).apply();
+        android.app.ProgressDialog progress = new android.app.ProgressDialog(this);
+        progress.setMessage("Testing AI connection..."); progress.setCancelable(false); progress.show();
+        GroqReplyClient.generateReply(this, "Hello, could you please tell me your business opening hours?", new GroqReplyClient.Callback() {
+            @Override public void onSuccess(String generated) {
+                if (isFinishing()) return; progress.dismiss();
+                new android.app.AlertDialog.Builder(MainActivity.this).setTitle("AI test successful")
+                    .setMessage("Sample incoming message:\\nHello, could you please tell me your business opening hours?\\n\\nGenerated reply:\\n" + generated + "\\n\\nThis was only a test. Nothing was sent to WhatsApp.")
+                    .setPositiveButton("OK", null).show();
+            }
+            @Override public void onError(String reason) {
+                if (isFinishing()) return; progress.dismiss();
+                new android.app.AlertDialog.Builder(MainActivity.this).setTitle("AI test failed")
+                    .setMessage("The device session may have expired; pair again. Error: " + reason).setPositiveButton("OK", null).show();
             }
         });
     }

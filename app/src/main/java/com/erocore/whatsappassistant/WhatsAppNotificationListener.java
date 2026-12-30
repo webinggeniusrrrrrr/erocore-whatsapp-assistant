@@ -49,7 +49,7 @@ public class WhatsAppNotificationListener extends NotificationListenerService {
         if (inputs == null || actionIntent == null) return;
         final RemoteInput[] finalInputs = inputs; final PendingIntent finalIntent = actionIntent;
         final SharedPreferences prefs = p;
-        boolean useAi = p.getBoolean("use_ai",false) && p.getBoolean("ai_consent",false) && !p.getString("app_token","").isEmpty();
+        boolean useAi = p.getBoolean("use_ai",false) && p.getBoolean("ai_consent",false) && SecureSessionStore.hasSession(this);
         if (useAi) {
             GroqReplyClient.generateReply(this, body, new GroqReplyClient.Callback() {
                 @Override public void onSuccess(String generated) {

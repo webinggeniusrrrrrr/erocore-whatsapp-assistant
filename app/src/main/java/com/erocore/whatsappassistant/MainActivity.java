@@ -1,146 +1,152 @@
 package com.erocore.whatsappassistant;
 
 import android.app.Activity;
+import android.app.ProgressDialog;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.view.Gravity;
 import android.view.View;
 import android.widget.*;
-import android.content.SharedPreferences;
 
 public class MainActivity extends Activity {
     private SharedPreferences prefs;
-    private LinearLayout root;
-    private TextView status, count;
+    private LinearLayout root, content, nav;
+    private int page = 0;
+    private final int bg=Color.rgb(8,15,27), panel=Color.rgb(19,31,48), green=Color.rgb(16,185,129), white=Color.WHITE, muted=Color.rgb(154,174,194);
     private EditText contacts, reply, delay, pairingCode;
     private Switch auto, useAi;
-    private CheckBox aiConsent;
-    private final int bg = Color.rgb(8,16,29), panel = Color.rgb(18,31,49), green = Color.rgb(16,185,129), white = Color.WHITE, muted = Color.rgb(158,177,196);
+    private CheckBox consent;
 
     @Override public void onCreate(Bundle b) {
         super.onCreate(b);
-        prefs = getSharedPreferences("assistant", MODE_PRIVATE);
-        prefs.edit().remove("app_token").apply();
+        prefs=getSharedPreferences("assistant",MODE_PRIVATE);
         getWindow().setStatusBarColor(bg); getWindow().setNavigationBarColor(bg);
-        root = new LinearLayout(this); root.setOrientation(1); root.setPadding(22,22,22,30); root.setBackgroundColor(bg);
-        ScrollView scroll = new ScrollView(this); scroll.addView(root); setContentView(scroll);
-        build();
+        root=new LinearLayout(this); root.setOrientation(1); root.setBackgroundColor(bg);
+        setContentView(root);
+        LinearLayout header=new LinearLayout(this); header.setOrientation(1); header.setPadding(dp(20),dp(18),dp(20),dp(12));
+        TextView brand=txt("ER OCORE  /  PERSONAL TOOLS",11,true,green);
+        header.addView(brand); root.addView(header);
+        ScrollView scroll=new ScrollView(this); scroll.setFillViewport(true);
+        content=new LinearLayout(this); content.setOrientation(1); content.setPadding(dp(18),dp(8),dp(18),dp(24));
+        scroll.addView(content); root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        nav=new LinearLayout(this); nav.setPadding(dp(8),dp(8),dp(8),dp(8)); nav.setBackgroundColor(panel);
+        root.addView(nav); render();
     }
-    private TextView text(String s, int size, boolean bold, int color) {
-        TextView t = new TextView(this); t.setText(s); t.setTextSize(size); t.setTextColor(color);
-        if (bold) t.setTypeface(Typeface.DEFAULT, Typeface.BOLD); t.setPadding(0,5,0,8); return t;
+    private int dp(int v){return (int)(v*getResources().getDisplayMetrics().density+.5f);}
+    private TextView txt(String s,int size,boolean bold,int color){
+        TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);
+        if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);t.setPadding(0,dp(4),0,dp(7));return t;
     }
-    private void section(String title) { root.addView(text(title,17,true,white)); }
-    private void card(View v) {
-        LinearLayout box = new LinearLayout(this); box.setOrientation(1); box.setPadding(16,14,16,14);
-        box.setBackgroundColor(panel); LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1,-2); lp.setMargins(0,7,0,12);
-        box.addView(v); root.addView(box,lp);
+    private void title(String s,String sub){content.addView(txt(s,25,true,white));content.addView(txt(sub,13,false,muted));}
+    private void card(View v){
+        LinearLayout box=new LinearLayout(this);box.setOrientation(1);box.setPadding(dp(16),dp(14),dp(16),dp(14));box.setBackgroundColor(panel);
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.setMargins(0,dp(7),0,dp(7));box.addView(v);content.addView(box,p);
     }
-    private EditText field(String hint, String value, int lines, boolean secret) {
-        EditText e = new EditText(this); e.setTextColor(white); e.setHintTextColor(muted); e.setHint(hint);
-        e.setText(value); e.setTextSize(14); e.setPadding(10,8,10,8); e.setMinLines(lines);
-        if (secret) e.setInputType(129);
-        e.setBackgroundTintList(android.content.res.ColorStateList.valueOf(green)); return e;
+    private void heading(String s){TextView t=txt(s,15,true,white);t.setPadding(0,dp(15),0,dp(4));content.addView(t);}
+    private EditText field(String hint,String value,int lines){
+        EditText e=new EditText(this);e.setText(value);e.setHint(hint);e.setTextColor(white);e.setHintTextColor(muted);e.setTextSize(14);e.setMinLines(lines);
+        e.setPadding(dp(10),dp(8),dp(10),dp(8));e.setBackgroundTintList(android.content.res.ColorStateList.valueOf(green));return e;
     }
-    private Button button(String label, Runnable run) {
-        Button b = new Button(this); b.setText(label); b.setTextColor(white); b.setAllCaps(false);
-        b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(green)); b.setOnClickListener(v -> run.run()); return b;
+    private Button btn(String label,Runnable action){
+        Button b=new Button(this);b.setText(label);b.setAllCaps(false);b.setTextColor(white);b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(green));
+        b.setOnClickListener(v->action.run());return b;
     }
-    private void build() {
-        root.addView(text("ER OCORE",12,true,green));
-        root.addView(text("WhatsApp Assistant",27,true,white));
-        root.addView(text("Private notification-based assistant",13,false,muted));
-        status = text("",14,true,green); count = text("",13,false,muted);
-        LinearLayout statusBox = new LinearLayout(this); statusBox.setOrientation(1); statusBox.addView(status); statusBox.addView(count); card(statusBox);
-
-        section("Connection");
-        card(button("Open notification access settings", () -> startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))));
-        card(text("Enable Erocore WhatsApp Assistant in Android Notification Access. Message previews are read only to prepare a reply for a contact you allow.",13,false,muted));
-
-        section("Automatic replies");
-        auto = new Switch(this); auto.setText("Enable automatic replies"); auto.setTextColor(white);
-        auto.setChecked(prefs.getBoolean("auto",false));
-        auto.setOnCheckedChangeListener((v,checked)->prefs.edit().putBoolean("auto",checked).apply()); card(auto);
-        contacts = field("Exact WhatsApp contact names, separated by commas",prefs.getString("contacts",""),3,false); card(contacts);
-        root.addView(text("Only one-to-one notifications whose displayed sender exactly matches this list are eligible. Leave blank to reply to nobody. Group chats are skipped.",12,false,muted));
-        reply = field("Fallback reply (used when AI is off)",prefs.getString("reply","Thanks for your message. I’ll get back to you soon."),3,false); card(reply);
-        delay = field("Reply delay in seconds (5–120)",prefs.getString("delay","5"),1,false); card(delay);
-
-        section("Groq AI connection");
-        useAi = new Switch(this); useAi.setText("Use AI-generated replies"); useAi.setTextColor(white);
-        useAi.setChecked(prefs.getBoolean("use_ai",false)); card(useAi);
-        pairingCode = field("One-time device pairing code", "",1,true); card(pairingCode);
-        card(button("Pair this device", this::pairDevice));
-        root.addView(text("Pair once using the code configured in Vercel. The code is not saved.",12,false,muted));
-        aiConsent = new CheckBox(this); aiConsent.setText("I agree that eligible message text may be sent to the Erocore backend and Groq to generate a reply."); aiConsent.setTextColor(white);
-        aiConsent.setTextSize(13); aiConsent.setChecked(prefs.getBoolean("ai_consent",false)); card(aiConsent);
-        card(text("AI sends eligible message text to your Vercel backend and Groq. Avoid sensitive conversations. Device sessions are encrypted with Android Keystore and expire after 30 days.",12,false,muted));
-        card(button("Test AI (no WhatsApp message will be sent)", this::testAi));
-        card(button("Save settings", this::save));
-        card(button("Pause assistant", () -> { prefs.edit().putBoolean("auto",false).apply(); auto.setChecked(false); }));
-
-        section("Privacy & limitations");
-        card(text("• No WhatsApp login, QR code, OTP or session access.\n• No View Once or disappearing-media saving.\n• Replies require WhatsApp to expose a supported notification reply action.\n• Android battery settings may pause background listening.\n• Test with a trusted contact before enabling automatic replies.",13,false,muted));
-        refresh();
+    private Switch toggle(String label,boolean checked,java.util.function.Consumer<Boolean> save){
+        Switch s=new Switch(this);s.setText(label);s.setTextColor(white);s.setTextSize(15);s.setChecked(checked);
+        s.setOnCheckedChangeListener((v,c)->save.accept(c));return s;
     }
-    private void save() {
-        String d = delay.getText().toString().trim();
-        int seconds; try { seconds = Integer.parseInt(d); } catch(Exception e) { seconds=5; }
-        seconds = Math.max(5,Math.min(120,seconds));
-        boolean consent = aiConsent.isChecked();
-        boolean ai = useAi.isChecked() && consent && SecureSessionStore.hasSession(this);
-        prefs.edit().putString("contacts",contacts.getText().toString()).putString("reply",reply.getText().toString().trim())
-            .putString("delay",String.valueOf(seconds)).putBoolean("ai_consent",consent).putBoolean("use_ai",ai).apply();
-        delay.setText(String.valueOf(seconds));
-        if (useAi.isChecked() && !ai) {
-            useAi.setChecked(false);
-            Toast.makeText(this,"To enable AI, pair this device and tick the consent box.",Toast.LENGTH_LONG).show();
-        } else Toast.makeText(this,"Settings saved on this device",Toast.LENGTH_SHORT).show();
+    private void render(){
+        content.removeAllViews();nav.removeAllViews();
+        String[] labels={"Home","Replies","AI","Settings"};
+        for(int i=0;i<labels.length;i++){
+            final int target=i;TextView item=txt(labels[i],13,true,page==i?green:muted);item.setGravity(Gravity.CENTER);
+            item.setPadding(dp(8),dp(8),dp(8),dp(8));nav.addView(item,new LinearLayout.LayoutParams(0,-2,1));
+            item.setOnClickListener(v->{saveVisible();page=target;render();});
+        }
+        if(page==0) dashboard(); else if(page==1) replies(); else if(page==2) aiPage(); else settings();
     }
-    private void pairDevice() {
-        String code = pairingCode.getText().toString().trim();
-        if (code.isEmpty()) { Toast.makeText(this, "Enter the one-time pairing code.", Toast.LENGTH_LONG).show(); return; }
-        android.app.ProgressDialog progress = new android.app.ProgressDialog(this);
-        progress.setMessage("Pairing this device..."); progress.setCancelable(false); progress.show();
-        GroqReplyClient.pairDevice(this, code, new GroqReplyClient.Callback() {
-            @Override public void onSuccess(String result) {
-                if (isFinishing()) return; progress.dismiss(); pairingCode.setText("");
-                Toast.makeText(MainActivity.this, "Device paired. Pairing code was not saved.", Toast.LENGTH_LONG).show();
-            }
-            @Override public void onError(String reason) {
-                if (isFinishing()) return; progress.dismiss();
-                new android.app.AlertDialog.Builder(MainActivity.this).setTitle("Pairing failed")
-                    .setMessage("Check Vercel pairing setup. Error: " + reason).setPositiveButton("OK", null).show();
-            }
+    private void dashboard(){
+        title("Your assistant","A simple overview of your WhatsApp automation.");
+        boolean enabled=notificationAccess();
+        LinearLayout status=new LinearLayout(this);status.setOrientation(1);
+        status.addView(txt(enabled?"● Notification access connected":"○ Notification access needs setup",15,true,enabled?green:Color.rgb(251,191,36)));
+        status.addView(txt("WhatsApp notifications seen: "+prefs.getInt("seen",0),13,false,muted));
+        card(status);
+        heading("Quick controls");
+        auto=toggle("Automatic replies",prefs.getBoolean("auto",false),v->prefs.edit().putBoolean("auto",v).apply());card(auto);
+        card(btn("Set up notification access",()->startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))));
+        card(btn("Manage allowed contacts",()->{saveVisible();page=1;render();}));
+        card(btn("Configure AI replies",()->{saveVisible();page=2;render();}));
+        heading("Before you enable replies");
+        card(txt("Add exact contact names on the Replies page. Start with automatic replies turned off and test with someone you trust. AI message text is sent to your configured backend when AI is enabled.",13,false,muted));
+    }
+    private void replies(){
+        title("Reply rules","Choose who can receive automatic replies.");
+        heading("Allowed contacts");
+        contacts=field("Exact WhatsApp names, separated by commas",prefs.getString("contacts",""),3);card(contacts);
+        card(txt("Only one-to-one chats matching these names are eligible. Group chats are skipped. Leave blank to reply to nobody.",12,false,muted));
+        heading("Fallback message");
+        reply=field("Your standard reply",prefs.getString("reply","Thanks for your message. I’ll get back to you soon."),3);card(reply);
+        heading("Reply delay");
+        delay=field("Seconds (5–120)",prefs.getString("delay","5"),1);card(delay);
+        card(btn("Save reply rules",()->{saveVisible();Toast.makeText(this,"Reply rules saved",Toast.LENGTH_SHORT).show();}));
+    }
+    private void aiPage(){
+        title("AI replies","Connect your AI service and test replies safely.");
+        useAi=toggle("Use AI-generated replies",prefs.getBoolean("use_ai",false),v->prefs.edit().putBoolean("use_ai",v).apply());card(useAi);
+        heading("Secure device connection");
+        card(txt(SecureSessionStore.hasSession(this)?"This device has an active secure session.":"Connect this device once to enable AI replies.",13,false,muted));
+        pairingCode=field("One-time setup code", "",1);pairingCode.setInputType(129);card(pairingCode);
+        card(btn("Connect device",this::pairDevice));
+        consent=new CheckBox(this);consent.setText("I agree that eligible message text may be sent to the Erocore backend and Groq to generate replies.");consent.setTextColor(white);consent.setTextSize(13);consent.setChecked(prefs.getBoolean("ai_consent",false));card(consent);
+        card(txt("Your setup code is used once and is not stored. The app keeps a time-limited encrypted session. Avoid using AI on sensitive conversations.",12,false,muted));
+        card(btn("Test AI (does not send a WhatsApp message)",this::testAi));
+        card(btn("Save AI settings",()->{saveVisible();Toast.makeText(this,"AI settings saved",Toast.LENGTH_SHORT).show();}));
+    }
+    private void settings(){
+        title("App settings","Permissions, privacy and app controls.");
+        card(btn("Open Android notification access",()->startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))));
+        card(btn("Pause all automatic replies",()->{prefs.edit().putBoolean("auto",false).apply();Toast.makeText(this,"Automatic replies paused",Toast.LENGTH_SHORT).show();}));
+        heading("Privacy & limitations");
+        card(txt("• The app does not log in to WhatsApp or request your WhatsApp QR code or OTP.\n• It cannot save View Once or disappearing media.\n• Replies depend on WhatsApp notification actions being available.\n• Android battery controls may affect background listening.\n• AI uses message text only after you enable consent.",13,false,muted));
+        heading("About");
+        card(txt("Erocore WhatsApp Assistant 0.7.0",13,true,white));
+    }
+    private boolean notificationAccess(){
+        String e=Settings.Secure.getString(getContentResolver(),"enabled_notification_listeners");return e!=null&&e.contains(getPackageName());
+    }
+    private void saveVisible(){
+        SharedPreferences.Editor e=prefs.edit();
+        if(contacts!=null)e.putString("contacts",contacts.getText().toString());
+        if(reply!=null)e.putString("reply",reply.getText().toString().trim());
+        if(delay!=null){int d=5;try{d=Integer.parseInt(delay.getText().toString().trim());}catch(Exception ignored){}e.putString("delay",String.valueOf(Math.max(5,Math.min(120,d))));}
+        if(consent!=null)e.putBoolean("ai_consent",consent.isChecked());
+        if(useAi!=null)e.putBoolean("use_ai",useAi.isChecked()&&consent!=null&&consent.isChecked()&&SecureSessionStore.hasSession(this));
+        if(auto!=null)e.putBoolean("auto",auto.isChecked());
+        e.apply();
+    }
+    private void pairDevice(){
+        String code=pairingCode.getText().toString().trim();if(code.isEmpty()){Toast.makeText(this,"Enter your one-time setup code.",Toast.LENGTH_LONG).show();return;}
+        ProgressDialog p=new ProgressDialog(this);p.setMessage("Connecting device...");p.setCancelable(false);p.show();
+        GroqReplyClient.pairDevice(this,code,new GroqReplyClient.Callback(){
+            public void onSuccess(String r){if(isFinishing())return;p.dismiss();pairingCode.setText("");Toast.makeText(MainActivity.this,"Device connected securely",Toast.LENGTH_LONG).show();render();}
+            public void onError(String r){if(isFinishing())return;p.dismiss();new android.app.AlertDialog.Builder(MainActivity.this).setTitle("Connection failed").setMessage("Check the backend setup and try again. "+r).setPositiveButton("OK",null).show();}
         });
     }
-    private void testAi() {
-        if (!SecureSessionStore.hasSession(this)) { Toast.makeText(this, "Pair this device first.", Toast.LENGTH_LONG).show(); return; }
-        if (!aiConsent.isChecked()) { Toast.makeText(this, "Please tick the AI data-sharing consent box first.", Toast.LENGTH_LONG).show(); return; }
-        prefs.edit().putBoolean("ai_consent", true).apply();
-        android.app.ProgressDialog progress = new android.app.ProgressDialog(this);
-        progress.setMessage("Testing AI connection..."); progress.setCancelable(false); progress.show();
-        GroqReplyClient.generateReply(this, "Hello, could you please tell me your business opening hours?", new GroqReplyClient.Callback() {
-            @Override public void onSuccess(String generated) {
-                if (isFinishing()) return; progress.dismiss();
-                new android.app.AlertDialog.Builder(MainActivity.this).setTitle("AI test successful")
-                    .setMessage("Sample incoming message:\\nHello, could you please tell me your business opening hours?\\n\\nGenerated reply:\\n" + generated + "\\n\\nThis was only a test. Nothing was sent to WhatsApp.")
-                    .setPositiveButton("OK", null).show();
-            }
-            @Override public void onError(String reason) {
-                if (isFinishing()) return; progress.dismiss();
-                new android.app.AlertDialog.Builder(MainActivity.this).setTitle("AI test failed")
-                    .setMessage("The device session may have expired; pair again. Error: " + reason).setPositiveButton("OK", null).show();
-            }
+    private void testAi(){
+        if(!SecureSessionStore.hasSession(this)){Toast.makeText(this,"Connect this device first.",Toast.LENGTH_LONG).show();return;}
+        if(consent==null||!consent.isChecked()){Toast.makeText(this,"Please accept AI data-sharing consent first.",Toast.LENGTH_LONG).show();return;}
+        prefs.edit().putBoolean("ai_consent",true).apply();
+        ProgressDialog p=new ProgressDialog(this);p.setMessage("Testing AI...");p.setCancelable(false);p.show();
+        GroqReplyClient.generateReply(this,"Hello, could you please tell me your business opening hours?",new GroqReplyClient.Callback(){
+            public void onSuccess(String s){if(isFinishing())return;p.dismiss();new android.app.AlertDialog.Builder(MainActivity.this).setTitle("AI test successful").setMessage(s+"\n\nTest only — nothing was sent to WhatsApp.").setPositiveButton("OK",null).show();}
+            public void onError(String s){if(isFinishing())return;p.dismiss();new android.app.AlertDialog.Builder(MainActivity.this).setTitle("AI test failed").setMessage(s).setPositiveButton("OK",null).show();}
         });
     }
-    private void refresh() {
-        String enabled = Settings.Secure.getString(getContentResolver(),"enabled_notification_listeners");
-        boolean access = enabled != null && enabled.contains(getPackageName());
-        status.setText(access ? "● Notification access enabled" : "○ Notification access not enabled");
-        count.setText("WhatsApp notifications seen: " + prefs.getInt("seen",0));
-    }
-    @Override protected void onResume(){ super.onResume(); if(root!=null) refresh(); }
+    @Override protected void onResume(){super.onResume();if(content!=null&&page==0)render();}
+    @Override protected void onPause(){saveVisible();super.onPause();}
 }

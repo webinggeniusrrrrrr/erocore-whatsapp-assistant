@@ -16,7 +16,7 @@ module.exports = async function handler(req, res) {
   }
 
   const expected = process.env.APP_ACCESS_TOKEN;
-  const supplied = (req.headers.authorization || "").replace(/^Bearer\\s+/i, "");
+  const supplied = (req.headers.authorization || "").replace(/^Bearer\s+/i, "");
   if (!expected || !supplied || supplied !== expected) {
     return res.status(401).json({ error: "Unauthorized" });
   }

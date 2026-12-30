@@ -1,0 +1,62 @@
+package com.erocore.whatsappassistant;
+
+import android.app.Notification;
+import android.app.PendingIntent;
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.service.notification.NotificationListenerService;
+import android.service.notification.StatusBarNotification;
+import android.app.RemoteInput;
+import java.util.Locale;
+
+public class WhatsAppNotificationListener extends NotificationListenerService {
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private String lastKey = "";
+    @Override public void onNotificationPosted(StatusBarNotification sbn) {
+        if (sbn == null || !"com.whatsapp".equals(sbn.getPackageName())) return;
+        SharedPreferences p = getSharedPreferences("assistant", Context.MODE_PRIVATE);
+        p.edit().putInt("seen",p.getInt("seen",0)+1).apply();
+        if (!p.getBoolean("auto",false)) return;
+        Notification n = sbn.getNotification();
+        if (n == null || n.extras == null) return;
+        CharSequence titleCs = n.extras.getCharSequence(Notification.EXTRA_TITLE);
+        CharSequence textCs = n.extras.getCharSequence(Notification.EXTRA_TEXT);
+        if (titleCs == null || textCs == null || textCs.length() == 0) return;
+        String sender = titleCs.toString().trim();
+        String body = textCs.toString().trim();
+        if (sender.isEmpty() || body.isEmpty() || sender.equalsIgnoreCase("WhatsApp")) return;
+        String key = sbn.getKey();
+        if (key.equals(lastKey)) return;
+        lastKey = key;
+        String list = p.getString("contacts","");
+        boolean allowed = false;
+        for (String item : list.split(",")) if (!item.trim().isEmpty() && item.trim().equalsIgnoreCase(sender)) allowed = true;
+        if (!allowed) return;
+        if (body.toLowerCase(Locale.ROOT).contains("new message") || body.toLowerCase(Locale.ROOT).contains("messages")) return;
+        RemoteInput[] inputs = null; PendingIntent actionIntent = null;
+        for (Notification.Action action : n.actions == null ? new Notification.Action[0] : n.actions) {
+            if (action.getRemoteInputs() != null && action.getRemoteInputs().length > 0) {
+                inputs = action.getRemoteInputs(); actionIntent = action.actionIntent; break;
+            }
+        }
+        if (inputs == null || actionIntent == null) return;
+        final RemoteInput[] finalInputs = inputs; final PendingIntent finalIntent = actionIntent;
+        String message = p.getString("reply","Thanks for your message. I’ll get back to you soon.");
+        if (message.trim().isEmpty()) return;
+        int seconds; try { seconds = Integer.parseInt(p.getString("delay","5")); } catch(Exception e) { seconds=5; }
+        seconds = Math.max(5,Math.min(120,seconds));
+        handler.postDelayed(() -> sendReply(finalIntent,finalInputs,message),seconds * 1000L);
+    }
+    private void sendReply(PendingIntent intent, RemoteInput[] inputs, String message) {
+        try {
+            Bundle results = new Bundle();
+            for (RemoteInput input : inputs) results.putCharSequence(input.getResultKey(),message);
+            Intent fillIn = new Intent();
+            RemoteInput.addResultsToIntent(inputs,fillIn,results);
+            intent.send(this,0,fillIn);
+        } catch (Exception ignored) { }
+    }
+}
